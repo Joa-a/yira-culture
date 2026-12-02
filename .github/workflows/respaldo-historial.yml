@@ -1,0 +1,55 @@
+# Copia automática del historial de compras a este repositorio (carpeta historial/).
+# Se ejecuta cada hora y también se puede lanzar a mano desde la pestaña "Actions".
+name: Copia del historial
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: copia-historial
+  cancel-in-progress: false
+
+jobs:
+  copiar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar el historial en línea
+        env:
+          URL_HISTORIAL: https://api.restful-api.dev/objects/ff808181a2289a8e01a238371ef25b49
+        run: |
+          mkdir -p historial
+          if ! curl -sf "$URL_HISTORIAL" -o /tmp/historial.json; then
+            echo "No se pudo leer el historial ahora. Se intentará de nuevo en la próxima hora."
+            exit 0
+          fi
+          if ! jq -e '.data' /tmp/historial.json > /dev/null; then
+            echo "Respuesta sin datos; no se cambia la copia."
+            exit 0
+          fi
+          jq '.data.compras // []' /tmp/historial.json > historial/compras.json
+          jq '.data.registros // []' /tmp/historial.json > historial/registros.json
+          jq -r '["Código","Fecha de compra","Comprador","Tipo","Agencia o tour operador","Excursión","Personas por grupo","Cantidad de excursiones","Fechas","Precio por persona (US$)","Total (US$)"],
+                 (sort_by(.creada)[] | [.codigo, .creada, .usuario.nombre, .usuario.tipo, .usuario.empresa, .nombreExcursion, .personas, .cantidad, (.fechas | join(" ")), .precio, .total])
+                 | @csv' historial/compras.json > historial/compras.csv
+          jq -r '["Nombre","Tipo","Agencia o tour operador","Fecha de registro"],
+                 (sort_by(.fecha)[] | [.nombre, .tipo, .empresa, .fecha])
+                 | @csv' historial/registros.json > historial/registros.csv
+
+      - name: Guardar la copia en GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add historial
+          if git diff --cached --quiet; then
+            echo "El historial no cambió."
+            exit 0
+          fi
+          git commit -m "Copia del historial $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git push
