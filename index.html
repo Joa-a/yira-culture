@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Yira Culture · Excursiones culturales en República Dominicana</title>
+  <meta name="description" content="Catálogo de excursiones culturales de Yira Culture para agencias de viajes y tour operadores. Descubre la historia, vive la cultura.">
+  <meta name="theme-color" content="#F2E8DE">
+  <meta property="og:title" content="Yira Culture · Excursiones culturales">
+  <meta property="og:description" content="Descubre la historia, vive la cultura. Catálogo y ventas para agencias y tour operadores.">
+  <meta property="og:image" content="img/logo.jpg">
+  <link rel="icon" type="image/jpeg" href="img/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- ================= PORTADA ================= -->
+  <section id="portada" class="portada" aria-label="Portada">
+    <div class="portada-marco">
+      <span class="esquina e1"></span><span class="esquina e2"></span><span class="esquina e3"></span><span class="esquina e4"></span>
+      <img src="img/logo.jpg" alt="Yira Culture — Descubre la historia, vive la cultura" class="portada-logo" width="425" height="409">
+      <button class="btn btn-grande" id="btnEntrar" type="button">Entrar</button>
+      <p class="portada-nota">Excursiones culturales · República Dominicana</p>
+    </div>
+  </section>
+
+  <!-- ================= APP ================= -->
+  <div id="app" hidden>
+    <header class="cabecera">
+      <a href="#destinos" class="cabecera-marca" aria-label="Ir a destinos">
+        <img src="img/logo.jpg" alt="" width="44" height="42">
+        <span>Yira Culture</span>
+      </a>
+      <nav class="cabecera-nav" aria-label="Secciones">
+        <a href="#destinos" data-nav="destinos">Destinos</a>
+        <a href="#venta" data-nav="venta">Venta</a>
+        <a href="#historial" data-nav="historial">Historial</a>
+      </nav>
+      <div class="usuario">
+        <span class="usuario-nombre" id="usuarioNombre"></span>
+        <button class="btn-link" id="btnSalir" type="button">Salir</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Bienvenida -->
+      <section class="bienvenida">
+        <p class="script">Bienvenidos</p>
+        <h1>Descubre la historia, <em>vive la cultura</em></h1>
+        <p class="bienvenida-texto">Siete rutas por el patrimonio dominicano, pensadas para grupos de agencias de viajes y tour operadores.</p>
+        <div class="ornamento" aria-hidden="true"><span></span>✦<span></span></div>
+      </section>
+
+      <!-- Destinos -->
+      <section id="destinos" class="seccion">
+        <div class="titulo-seccion">
+          <p class="script">Catálogo</p>
+          <h2>Excursiones culturales</h2>
+          <p>Toca un destino para ver la descripción del tour, los lugares y el itinerario. Precios por persona.</p>
+        </div>
+        <div class="grid-destinos" id="gridDestinos"></div>
+      </section>
+
+      <!-- Venta -->
+      <section id="venta" class="seccion seccion-venta">
+        <div class="titulo-seccion">
+          <p class="script">Venta</p>
+          <h2>Reserva para tu grupo</h2>
+          <p class="temporadas">Temporadas disponibles: <strong>Enero – Marzo</strong> · <strong>Mayo – Julio</strong> · <strong>Septiembre – Noviembre</strong></p>
+        </div>
+
+        <form class="tarjeta tarjeta-venta" id="formVenta" novalidate>
+          <div class="campo">
+            <label for="selPersonas"><span class="num">1</span> Personas · Tamaño de grupo</label>
+            <select id="selPersonas" required></select>
+          </div>
+          <div class="campo">
+            <label for="selExcursion"><span class="num">2</span> ¿Qué excursión quiere seleccionar?</label>
+            <select id="selExcursion" required>
+              <option value="">Seleccionar excursión cultural</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="selCantidad"><span class="num">3</span> Cantidad de excursiones</label>
+            <select id="selCantidad" required></select>
+          </div>
+          <p class="error" id="errorVenta" role="alert" hidden></p>
+          <button type="submit" class="btn btn-ancho">Entrar</button>
+        </form>
+
+        <div class="tarjeta panel-fechas" id="panelFechas" hidden>
+          <h3 class="panel-titulo"><span class="num">4</span> Establecer fecha</h3>
+          <p class="panel-ayuda">Elige una fecha para cada excursión. Las fechas en <span class="txt-rojo">rojo</span> ya fueron compradas.</p>
+          <div class="tabla-envoltura">
+            <table class="tabla-fechas">
+              <thead>
+                <tr><th>#</th><th>Excursión</th><th>Fecha</th><th><span class="sr">Acción</span></th></tr>
+              </thead>
+              <tbody id="tbodyFechas"></tbody>
+            </table>
+          </div>
+          <div class="resumen" id="resumen"></div>
+          <button type="button" class="btn btn-ancho btn-comprar" id="btnComprar" disabled>Comprar</button>
+        </div>
+      </section>
+
+      <!-- Historial -->
+      <section id="historial" class="seccion">
+        <div class="titulo-seccion">
+          <p class="script">Historial</p>
+          <h2>Historial de compras</h2>
+          <p id="historialSub">Tus compras quedan guardadas en este dispositivo.</p>
+        </div>
+        <div class="lista-historial" id="listaHistorial"></div>
+        <div class="historial-acciones" id="historialAcciones" hidden>
+          <button type="button" class="btn btn-secundario" id="btnImprimir">Imprimir historial</button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="pie">
+      <div class="pie-qr">
+        <img src="img/qr-yira-culture.png" alt="Código QR de la página de Yira Culture" width="150" height="150" loading="lazy">
+        <p>Escanea y comparte el catálogo</p>
+      </div>
+      <div class="pie-marca">
+        <p class="script">Yira Culture</p>
+        <p>Descubre la historia, vive la cultura</p>
+        <details class="creditos">
+          <summary>Créditos de las fotografías</summary>
+          <ul id="listaCreditos"></ul>
+        </details>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ================= MODAL: REGISTRO ================= -->
+  <div class="modal" id="modalRegistro" hidden role="dialog" aria-modal="true" aria-labelledby="registroTitulo">
+    <div class="modal-caja caja-registro">
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
+      <img src="img/logo.jpg" alt="" class="registro-logo" width="120" height="115">
+      <h2 id="registroTitulo">Regístrate para entrar</h2>
+      <p class="registro-sub">Acceso para agencias de viajes y tour operadores</p>
+      <form id="formRegistro" novalidate>
+        <div class="campo">
+          <label for="regNombre">Nombre completo</label>
+          <input type="text" id="regNombre" autocomplete="name" maxlength="60" required placeholder="Ej.: María Pérez">
+        </div>
+        <fieldset class="campo campo-tipo">
+          <legend>Soy</legend>
+          <label class="opcion"><input type="radio" name="regTipo" value="Agencia de viajes" checked> Agencia de viajes</label>
+          <label class="opcion"><input type="radio" name="regTipo" value="Tour operador"> Tour operador</label>
+        </fieldset>
+        <div class="campo">
+          <label for="regEmpresa" id="regEmpresaLabel">Nombre de la agencia</label>
+          <input type="text" id="regEmpresa" autocomplete="organization" maxlength="60" required placeholder="Ej.: Caribe Tours RD">
+        </div>
+        <p class="error" id="errorRegistro" role="alert" hidden></p>
+        <button type="submit" class="btn btn-ancho">Registrarme y entrar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: DETALLE DEL DESTINO ================= -->
+  <div class="modal modal-detalle" id="modalDetalle" hidden role="dialog" aria-modal="true" aria-labelledby="detalleTitulo">
+    <div class="modal-caja caja-detalle" id="detalleContenido"></div>
+  </div>
+
+  <!-- ================= MODAL: CALENDARIO ================= -->
+  <div class="modal" id="modalCalendario" hidden role="dialog" aria-modal="true" aria-labelledby="calTitulo">
+    <div class="modal-caja caja-calendario">
+      <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
+      <p class="script">Establecer fecha</p>
+      <h3 id="calTitulo"></h3>
+      <p class="cal-sub">Meses disponibles</p>
+      <div class="cal-meses" id="calMeses" role="tablist"></div>
+      <div class="cal-semana" aria-hidden="true"><span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span></div>
+      <div class="cal-dias" id="calDias"></div>
+      <div class="cal-leyenda">
+        <span><i class="ley ley-libre"></i>Disponible</span>
+        <span><i class="ley ley-vendido"></i>Comprada</span>
+        <span><i class="ley ley-otra"></i>En este pedido</span>
+        <span><i class="ley ley-actual"></i>Seleccionada</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: CONFIRMACIÓN ================= -->
+  <div class="modal" id="modalConfirmacion" hidden role="dialog" aria-modal="true" aria-labelledby="confTitulo">
+    <div class="modal-caja caja-confirmacion" id="confContenido"></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
