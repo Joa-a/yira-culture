@@ -60,7 +60,7 @@
         <div class="titulo-seccion">
           <p class="script">Catálogo</p>
           <h2>Excursiones culturales</h2>
-          <p>Toca un destino para ver la descripción del tour, los lugares y el itinerario. Precios por persona.</p>
+          <p>Toca un destino para ver la descripción del tour y los lugares que se visitan. Precios por persona.</p>
         </div>
         <div class="grid-destinos" id="gridDestinos"></div>
       </section>
@@ -112,9 +112,34 @@
       <section id="historial" class="seccion">
         <div class="titulo-seccion">
           <p class="script">Historial</p>
-          <h2>Historial de compras</h2>
+          <h2 id="historialTitulo">Historial de compras</h2>
           <p id="historialSub">Tus compras quedan guardadas en este dispositivo.</p>
+          <p class="estado-servidor" id="estadoServidor" hidden></p>
         </div>
+
+        <!-- Panel de administración (solo Mariangeles) -->
+        <div class="panel-admin" id="panelAdmin" hidden>
+          <div class="admin-cifras" id="adminCifras"></div>
+          <div class="tarjeta admin-filtros">
+            <div class="campo">
+              <label for="filtroExcursion">Excursión</label>
+              <select id="filtroExcursion"><option value="">Todas las excursiones</option></select>
+            </div>
+            <div class="campo">
+              <label for="filtroTexto">Buscar agencia, comprador o código</label>
+              <input type="text" id="filtroTexto" placeholder="Ej.: Caribe Tours">
+            </div>
+            <div class="admin-botones">
+              <button type="button" class="btn btn-secundario" id="btnActualizar">Actualizar</button>
+              <button type="button" class="btn btn-secundario" id="btnDescargar">Descargar Excel (CSV)</button>
+            </div>
+          </div>
+          <details class="tarjeta admin-registros" id="adminRegistros">
+            <summary>Agencias y tour operadores registrados (<span id="numRegistros">0</span>)</summary>
+            <div class="tabla-envoltura"><table class="tabla-fechas"><thead><tr><th>Nombre</th><th>Tipo</th><th>Agencia / tour operador</th><th>Registro</th></tr></thead><tbody id="tbodyRegistros"></tbody></table></div>
+          </details>
+        </div>
+
         <div class="lista-historial" id="listaHistorial"></div>
         <div class="historial-acciones" id="historialAcciones" hidden>
           <button type="button" class="btn btn-secundario" id="btnImprimir">Imprimir historial</button>
@@ -161,6 +186,20 @@
         </div>
         <p class="error" id="errorRegistro" role="alert" hidden></p>
         <button type="submit" class="btn btn-ancho">Registrarme y entrar</button>
+        <p class="cambio-acceso"><button type="button" class="btn-link" id="btnVerAdmin">Acceso de administrador</button></p>
+      </form>
+      <form id="formAdmin" novalidate hidden>
+        <div class="campo">
+          <label for="admUsuario">Usuario</label>
+          <input type="text" id="admUsuario" autocomplete="username" maxlength="40" required>
+        </div>
+        <div class="campo">
+          <label for="admClave">Contraseña</label>
+          <input type="password" id="admClave" autocomplete="current-password" maxlength="40" required>
+        </div>
+        <p class="error" id="errorAdmin" role="alert" hidden></p>
+        <button type="submit" class="btn btn-ancho">Entrar como administrador</button>
+        <p class="cambio-acceso"><button type="button" class="btn-link" id="btnVerRegistro">Volver al registro de agencias</button></p>
       </form>
     </div>
   </div>
@@ -196,6 +235,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+  <script src="js/config.js"></script>
   <script src="js/data.js"></script>
   <script src="js/app.js"></script>
 </body>

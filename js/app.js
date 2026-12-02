@@ -1,9 +1,11 @@
 /* =========================================================
    YIRA CULTURE · Lógica de la página
    - Registro (nombre + agencia o tour operador)
-   - Catálogo de destinos con detalle, lugares e itinerario
+   - Catálogo de destinos con descripción y lugares
    - Venta: grupo 10–50, excursión, 5–10 excursiones, fecha por excursión
-   - Fechas compradas en rojo e historial de compras (guardado en el navegador)
+   - Fechas compradas en rojo e historial de compras
+   - Historial compartido en una base de datos en línea (js/config.js)
+   - Cuenta de administradora (Mariangeles) con el historial de todas las agencias
    ========================================================= */
 (function () {
   "use strict";
@@ -13,7 +15,9 @@
 
   /* ---------- Almacenamiento (con respaldo en memoria) ---------- */
   const K_USUARIO = "yira.usuario.v1";
-  const K_COMPRAS = "yira.compras.v1";
+  const K_COMPRAS = "yira.compras.v1";         // copia local de todas las compras conocidas
+  const K_REGISTROS = "yira.registros.v1";     // copia local de los registros conocidos
+  const K_PENDIENTES = "yira.pendientes.v1";   // datos que aún no llegaron al servidor
   const memoria = {};
   const guardado = {
     leer(clave, porDefecto) {
@@ -33,6 +37,121 @@
       try { window.localStorage.removeItem(clave); } catch (e) { /* nada */ }
     }
   };
+
+  /* ---------- Servidor (base de datos en línea) ---------- */
+  const CONFIG = window.YIRA_CONFIG || {};
+  const SERVIDOR = String(CONFIG.servidor || "").trim();
+  const ADMIN_USUARIO = "mariangeles";
+  const ADMIN_CLAVE_SHA256 = "beb17c2d328878e6383218244cf9b3bd4416d577e0008f6804b6252ce5cc9a57";
+
+  // El historial completo vive en un solo objeto en línea: { compras: [], registros: [] }
+  const servidor = {
+    activo: SERVIDOR !== "",
+    async leer() {
+      const r = await fetch(SERVIDOR, { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      const d = (j && j.data) || {};
+      return {
+        compras: Array.isArray(d.compras) ? d.compras : [],
+        registros: Array.isArray(d.registros) ? d.registros : []
+      };
+    },
+    async escribir(datos) {
+      const r = await fetch(SERVIDOR, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "yira-culture-historial", data: datos })
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+    }
+  };
+
+  let estadoConexion = servidor.activo ? "cargando" : "local";
+  let compras = guardado.leer(K_COMPRAS, []);
+  let registros = guardado.leer(K_REGISTROS, []);
+  let ultimaLectura = 0;
+  let syncEnCurso = null;
+
+  const claveDe = (x) => (x && (x.codigo || x.id)) || "";
+
+  // Une listas sin repetir (por código o por id)
+  function unir(...listas) {
+    const mapa = new Map();
+    listas.flat().forEach((x) => { if (claveDe(x)) mapa.set(claveDe(x), x); });
+    return Array.from(mapa.values());
+  }
+
+  const leerPendientes = () => guardado.leer(K_PENDIENTES, []);
+  function pendientesDe(ruta) { return leerPendientes().filter((p) => p.ruta === ruta).map((p) => p.dato); }
+  function agregarPendiente(ruta, dato) { const p = leerPendientes(); p.push({ ruta, dato }); guardado.escribir(K_PENDIENTES, p); }
+  function quitarPendientes(claves) { guardado.escribir(K_PENDIENTES, leerPendientes().filter((p) => !claves.has(claveDe(p.dato)))); }
+
+  // Lee el historial en línea y envía lo que esté pendiente en este dispositivo.
+  // "revisar" permite comprobar los datos recién leídos antes de escribir (por ejemplo, fechas ya compradas).
+  async function sincronizarAhora(forzar, revisar) {
+    if (!servidor.activo) {
+      compras = unir(guardado.leer(K_COMPRAS, []));
+      registros = unir(guardado.leer(K_REGISTROS, []));
+      estadoConexion = "local";
+      pintarEstado();
+      return;
+    }
+    if (!forzar && estadoConexion === "en-linea" && Date.now() - ultimaLectura < 60000 && !leerPendientes().length) return;
+    try {
+      const remoto = await servidor.leer();
+      ultimaLectura = Date.now();
+      const pend = leerPendientes();
+      let faltan = pend.filter((p) => remoto[p.ruta] && !remoto[p.ruta].some((x) => claveDe(x) === claveDe(p.dato)));
+      if (revisar) faltan = revisar(remoto, faltan) || faltan;
+      if (faltan.length) {
+        faltan.forEach((p) => remoto[p.ruta].push(p.dato));
+        await servidor.escribir(remoto);
+      }
+      quitarPendientes(new Set(pend.map((p) => claveDe(p.dato))));
+      compras = unir(remoto.compras);
+      registros = unir(remoto.registros);
+      guardado.escribir(K_COMPRAS, compras);
+      guardado.escribir(K_REGISTROS, registros);
+      estadoConexion = "en-linea";
+    } catch (e) {
+      compras = unir(guardado.leer(K_COMPRAS, []), pendientesDe("compras"));
+      registros = unir(guardado.leer(K_REGISTROS, []), pendientesDe("registros"));
+      estadoConexion = "sin-conexion";
+    }
+    pintarEstado();
+  }
+
+  async function sincronizar(forzar, revisar) {
+    if (syncEnCurso) {
+      await syncEnCurso;
+      if (!forzar) return;
+    }
+    syncEnCurso = sincronizarAhora(forzar, revisar).finally(() => { syncEnCurso = null; });
+    return syncEnCurso;
+  }
+
+  // Guarda un dato en el historial en línea; si no hay conexión, queda pendiente y se envía después
+  async function guardarEnServidor(ruta, dato, revisar) {
+    if (!servidor.activo) return true;
+    agregarPendiente(ruta, dato);
+    await sincronizar(true, revisar);
+    return estadoConexion === "en-linea" && !pendientesDe(ruta).some((x) => claveDe(x) === claveDe(dato));
+  }
+
+  function pintarEstado() {
+    const el = $("#estadoServidor");
+    if (!el) return;
+    const textos = {
+      "en-linea": "● Historial en línea: las compras se comparten con todas las agencias.",
+      "sin-conexion": "● Sin conexión con el servidor: las compras se guardan aquí y se enviarán al volver la conexión.",
+      "cargando": "● Conectando con el servidor…",
+      "local": ""
+    };
+    el.textContent = textos[estadoConexion] || "";
+    el.className = "estado-servidor " + estadoConexion;
+    el.hidden = !el.textContent;
+  }
 
   /* ---------- Utilidades ---------- */
   const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -94,6 +213,8 @@
   /* ---------- Usuario y registro ---------- */
   let usuario = guardado.leer(K_USUARIO, null);
 
+  const esAdmin = () => !!(usuario && usuario.admin);
+
   function entrarALaApp() {
     const portada = $("#portada");
     $("#app").hidden = false;
@@ -102,12 +223,17 @@
     portada.classList.add("salida");
     setTimeout(() => { portada.hidden = true; }, 700);
     window.scrollTo(0, 0);
+    sincronizar(false).then(() => {
+      pintarHistorial();
+      if (pedido) sincronizarPedido(false);
+    });
   }
 
   function pintarUsuario() {
     if (!usuario) return;
-    $("#usuarioNombre").textContent = `${usuario.nombre} · ${usuario.empresa}`;
-    $("#usuarioNombre").title = `${usuario.nombre} — ${usuario.tipo}: ${usuario.empresa}`;
+    const texto = esAdmin() ? `${usuario.nombre} · Administradora` : `${usuario.nombre} · ${usuario.empresa}`;
+    $("#usuarioNombre").textContent = texto;
+    $("#usuarioNombre").title = esAdmin() ? "Cuenta de administradora" : `${usuario.nombre} — ${usuario.tipo}: ${usuario.empresa}`;
   }
 
   $("#btnEntrar").addEventListener("click", () => {
@@ -135,15 +261,63 @@
     err.hidden = true;
     usuario = { nombre, tipo, empresa, registrado: new Date().toISOString() };
     guardado.escribir(K_USUARIO, usuario);
+    const registro = { id: "R-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), nombre, tipo, empresa, fecha: usuario.registrado };
+    registros = unir(registros, [registro]);
+    guardado.escribir(K_REGISTROS, registros);
+    guardarEnServidor("registros", registro);
     cerrarModal("modalRegistro");
     entrarALaApp();
     avisar(`¡Bienvenido, ${nombre.split(" ")[0]}!`);
+  });
+
+  /* ---------- Acceso de administrador ---------- */
+  function verFormulario(admin) {
+    $("#formRegistro").hidden = admin;
+    $("#formAdmin").hidden = !admin;
+    $("#registroTitulo").textContent = admin ? "Acceso de administrador" : "Regístrate para entrar";
+    $(".registro-sub").textContent = admin ? "Solo para la administración de Yira Culture" : "Acceso para agencias de viajes y tour operadores";
+    $("#errorAdmin").hidden = true;
+    $("#errorRegistro").hidden = true;
+    setTimeout(() => (admin ? $("#admUsuario") : $("#regNombre")).focus(), 30);
+  }
+  $("#btnVerAdmin").addEventListener("click", () => verFormulario(true));
+  $("#btnVerRegistro").addEventListener("click", () => verFormulario(false));
+
+  async function sha256(texto) {
+    const datos = new TextEncoder().encode(texto);
+    const hash = await crypto.subtle.digest("SHA-256", datos);
+    return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  $("#formAdmin").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#errorAdmin");
+    const nombreUsuario = $("#admUsuario").value.trim().toLowerCase();
+    const clave = $("#admClave").value;
+    let correcto = false;
+    try { correcto = nombreUsuario === ADMIN_USUARIO && (await sha256(clave)) === ADMIN_CLAVE_SHA256; } catch (er) { correcto = false; }
+    if (!correcto) {
+      err.textContent = "Usuario o contraseña incorrectos.";
+      err.hidden = false;
+      $("#admClave").value = "";
+      $("#admClave").focus();
+      return;
+    }
+    err.hidden = true;
+    usuario = { admin: true, nombre: "Mariangeles", tipo: "Administradora", empresa: "Yira Culture", registrado: new Date().toISOString() };
+    guardado.escribir(K_USUARIO, usuario);
+    $("#formAdmin").reset();
+    cerrarModal("modalRegistro");
+    entrarALaApp();
+    avisar("¡Bienvenida, Mariangeles!");
+    setTimeout(() => document.getElementById("historial").scrollIntoView({ behavior: "smooth" }), 900);
   });
 
   $("#btnSalir").addEventListener("click", () => {
     guardado.borrar(K_USUARIO);
     usuario = null;
     reiniciarPedido();
+    verFormulario(false);
     $("#formRegistro").reset();
     $("#regEmpresaLabel").textContent = "Nombre de la agencia";
     const portada = $("#portada");
@@ -166,7 +340,7 @@
           <span class="destino-num">Ruta ${dos(i + 1)}</span>
           <h3>${esc(d.nombre)}</h3>
           <p class="destino-lema">${esc(d.lema)}</p>
-          <span class="destino-ver">Ver tour, lugares e itinerario →</span>
+          <span class="destino-ver">Ver tour y lugares →</span>
         </div>
       </button>`).join("");
     $$("img", grid).forEach(fotoSegura);
@@ -192,7 +366,6 @@
       <div class="detalle-cuerpo">
         <div class="chips">
           <span class="chip"><strong>${usd(d.precio)}</strong> por persona</span>
-          <span class="chip">${esc(d.duracion)}</span>
           <span class="chip">${d.lugares.length} lugares</span>
           <span class="chip">Grupos de 10 a 50 personas</span>
         </div>
@@ -207,12 +380,6 @@
               <div class="lugar-texto"><h4>${esc(l.nombre)}</h4><p>${esc(l.texto)}</p></div>
             </article>`).join("")}
         </div>
-
-        <h3 class="detalle-sub">Itinerario</h3>
-        <ol class="itinerario">
-          ${d.itinerario.map(([h, t]) => `<li><time>${esc(h)}</time><span>${esc(t)}</span></li>`).join("")}
-        </ol>
-        <p class="nota">Horarios aproximados; se ajustan según el punto de salida del grupo.</p>
 
         <div class="detalle-cta">
           <p>${esc(d.nombre)}<small>${usd(d.precio)} por persona</small></p>
@@ -234,10 +401,9 @@
   });
 
   /* ---------- Compras guardadas ---------- */
-  const leerCompras = () => guardado.leer(K_COMPRAS, []);
   function fechasVendidas(idExcursion) {
     const s = new Set();
-    leerCompras().forEach((c) => { if (c.excursion === idExcursion) c.fechas.forEach((f) => s.add(f)); });
+    compras.forEach((c) => { if (c && c.excursion === idExcursion && Array.isArray(c.fechas)) c.fechas.forEach((f) => s.add(f)); });
     return s;
   }
 
@@ -273,6 +439,7 @@
     sincronizarPedido(true);
     $("#panelFechas").hidden = false;
     $("#panelFechas").scrollIntoView({ behavior: "smooth", block: "start" });
+    sincronizar(false).then(() => sincronizarPedido(false));
   });
 
   // Mantiene el pedido al día si cambian los datos después de pulsar "Entrar"
@@ -449,14 +616,16 @@
   function filaBoleto(a, b) { return `<div class="boleto-fila"><span>${esc(a)}</span><span>${esc(b)}</span></div>`; }
 
   $("#confContenido").addEventListener("click", (e) => {
-    if (e.target.id === "btnConfirmar") confirmarCompra();
+    if (e.target.id === "btnConfirmar") confirmarCompra(e.target);
     if (e.target.id === "btnVerHistorial") {
       cerrarModal("modalConfirmacion");
       document.getElementById("historial").scrollIntoView({ behavior: "smooth" });
     }
   });
 
-  function confirmarCompra() {
+  async function confirmarCompra(boton) {
+    if (!pedido) return;
+    if (boton) { boton.disabled = true; boton.textContent = "Guardando…"; }
     const d = destinoPorId(pedido.excursion);
     const vendidas = fechasVendidas(pedido.excursion);
     const choque = pedido.fechas.find((f) => vendidas.has(f));
@@ -468,7 +637,7 @@
     }
     const ahora = new Date();
     const compra = {
-      codigo: "YC-" + ahora.getTime().toString(36).toUpperCase().slice(-6),
+      codigo: "YC-" + ahora.getTime().toString(36).toUpperCase().slice(-5) + Math.random().toString(36).slice(2, 4).toUpperCase(),
       creada: ahora.toISOString(),
       usuario: { nombre: usuario.nombre, tipo: usuario.tipo, empresa: usuario.empresa },
       excursion: d.id,
@@ -479,8 +648,23 @@
       fechas: pedido.fechas.slice().sort(),
       total: d.precio * pedido.personas * pedido.cantidad
     };
-    const compras = leerCompras();
-    compras.push(compra);
+    // Antes de guardar se revisa el historial en línea por si otra agencia compró la misma fecha
+    let choqueRemoto = null;
+    const enLinea = await guardarEnServidor("compras", compra, (remoto, faltan) => {
+      const ocupadas = new Set();
+      remoto.compras.forEach((c) => { if (c && c.excursion === compra.excursion && Array.isArray(c.fechas)) c.fechas.forEach((f) => ocupadas.add(f)); });
+      choqueRemoto = compra.fechas.find((f) => ocupadas.has(f)) || null;
+      if (!choqueRemoto) return faltan;
+      quitarPendientes(new Set([compra.codigo]));
+      return faltan.filter((p) => claveDe(p.dato) !== compra.codigo);
+    });
+    if (choqueRemoto) {
+      cerrarModal("modalConfirmacion");
+      avisar(`Otra agencia acaba de comprar el ${fechaCorta(choqueRemoto)}. Elige otra fecha.`);
+      sincronizarPedido(false);
+      return;
+    }
+    compras = unir(compras, [compra]);
     guardado.escribir(K_COMPRAS, compras);
 
     $("#confContenido").innerHTML = `
@@ -495,7 +679,7 @@
         <div class="fechas-chips">${compra.fechas.map((f) => `<span class="fecha-chip">${esc(fechaCorta(f))}</span>`).join("")}</div>
         <div class="boleto-fila boleto-total"><span>Total</span><span>${usd(compra.total)}</span></div>
       </div>
-      <p class="nota" style="margin-bottom:16px">Estas fechas ahora aparecen en rojo como compradas.</p>
+      <p class="nota" style="margin-bottom:16px">${enLinea && servidor.activo ? "Compra guardada en el historial. Estas fechas ahora aparecen en rojo para todas las agencias." : servidor.activo ? "Sin conexión: la compra quedó guardada en este dispositivo y se enviará al historial cuando vuelva la conexión." : "Estas fechas ahora aparecen en rojo como compradas."}</p>
       <div class="acciones-modal">
         <button type="button" class="btn" id="btnVerHistorial">Ver historial</button>
       </div>`;
@@ -506,13 +690,38 @@
   }
 
   /* ---------- Historial ---------- */
+  function tarjetaCompra(c) {
+    const creada = new Date(c.creada);
+    return `
+        <article class="compra">
+          <div class="compra-cabeza">
+            <h3>${esc(c.nombreExcursion)}</h3>
+            <span class="compra-meta"><span class="codigo">${esc(c.codigo)}</span> · ${creada.toLocaleDateString("es-DO", { day: "numeric", month: "long", year: "numeric" })}, ${creada.toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit" })}</span>
+          </div>
+          <div class="compra-datos">
+            <div><b>${esc(c.usuario.tipo)}</b>${esc(c.usuario.empresa)}</div>
+            <div><b>Comprador</b>${esc(c.usuario.nombre)}</div>
+            <div><b>Personas por grupo</b>${esc(c.personas)}</div>
+            <div><b>Excursiones</b>${esc(c.cantidad)} × ${usd(c.precio)} por persona</div>
+          </div>
+          <div class="fechas-chips">${(c.fechas || []).map((f) => `<span class="fecha-chip" title="${esc(fechaLarga(f))}">${esc(fechaCorta(f))}</span>`).join("")}</div>
+          <p class="compra-total">Total ${usd(c.total)}</p>
+        </article>`;
+  }
+
+  const comprasValidas = () => compras.filter((c) => c && c.codigo && c.usuario && Array.isArray(c.fechas))
+    .sort((a, b) => String(b.creada).localeCompare(String(a.creada)));
+
   function pintarHistorial() {
     const lista = $("#listaHistorial");
+    const admin = esAdmin();
+    $("#panelAdmin").hidden = !admin;
+    $("#historialTitulo").textContent = admin ? "Historial general" : "Historial de compras";
     if (!usuario) { lista.innerHTML = ""; return; }
-    const mias = leerCompras()
-      .filter((c) => c.usuario && c.usuario.nombre === usuario.nombre && c.usuario.empresa === usuario.empresa)
-      .sort((a, b) => b.creada.localeCompare(a.creada));
-    $("#historialSub").textContent = `Compras de ${usuario.empresa} guardadas en este dispositivo.`;
+    if (admin) { pintarPanelAdmin(); return; }
+    const mias = comprasValidas()
+      .filter((c) => c.usuario.nombre === usuario.nombre && c.usuario.empresa === usuario.empresa);
+    $("#historialSub").textContent = servidor.activo ? `Compras de ${usuario.empresa}.` : `Compras de ${usuario.empresa} guardadas en este dispositivo.`;
     $("#historialAcciones").hidden = mias.length === 0;
     if (!mias.length) {
       lista.innerHTML = `
@@ -522,24 +731,80 @@
         </div>`;
       return;
     }
-    lista.innerHTML = mias.map((c) => {
-      const creada = new Date(c.creada);
-      return `
-        <article class="compra">
-          <div class="compra-cabeza">
-            <h3>${esc(c.nombreExcursion)}</h3>
-            <span class="compra-meta"><span class="codigo">${esc(c.codigo)}</span> · ${creada.toLocaleDateString("es-DO", { day: "numeric", month: "long", year: "numeric" })}, ${creada.toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit" })}</span>
-          </div>
-          <div class="compra-datos">
-            <div><b>${esc(c.usuario.tipo)}</b>${esc(c.usuario.empresa)}</div>
-            <div><b>Comprador</b>${esc(c.usuario.nombre)}</div>
-            <div><b>Personas por grupo</b>${c.personas}</div>
-            <div><b>Excursiones</b>${c.cantidad} × ${usd(c.precio)} por persona</div>
-          </div>
-          <div class="fechas-chips">${c.fechas.map((f) => `<span class="fecha-chip" title="${esc(fechaLarga(f))}">${esc(fechaCorta(f))}</span>`).join("")}</div>
-          <p class="compra-total">Total ${usd(c.total)}</p>
-        </article>`;
-    }).join("");
+    lista.innerHTML = mias.map(tarjetaCompra).join("");
+  }
+
+  /* ---------- Panel de la administradora ---------- */
+  function comprasFiltradas() {
+    const exc = $("#filtroExcursion").value;
+    const txt = $("#filtroTexto").value.trim().toLowerCase();
+    return comprasValidas().filter((c) => {
+      if (exc && c.excursion !== exc) return false;
+      if (!txt) return true;
+      return [c.codigo, c.usuario.nombre, c.usuario.empresa, c.usuario.tipo, c.nombreExcursion].join(" ").toLowerCase().includes(txt);
+    });
+  }
+
+  function pintarPanelAdmin() {
+    const todas = comprasValidas();
+    const lista = comprasFiltradas();
+    const empresas = new Set(todas.map((c) => c.usuario.empresa.toLowerCase()));
+    const vendido = todas.reduce((s, c) => s + Number(c.total || 0), 0);
+    const grupos = todas.reduce((s, c) => s + Number(c.cantidad || 0), 0);
+    const viajeros = todas.reduce((s, c) => s + Number(c.cantidad || 0) * Number(c.personas || 0), 0);
+    $("#adminCifras").innerHTML = `
+      <div class="cifra"><b>${todas.length}</b><span>Compras</span></div>
+      <div class="cifra"><b>${empresas.size}</b><span>Agencias y tour operadores con compras</span></div>
+      <div class="cifra"><b>${grupos}</b><span>Excursiones vendidas</span></div>
+      <div class="cifra"><b>${viajeros}</b><span>Personas en total</span></div>
+      <div class="cifra cifra-total"><b>${usd(vendido)}</b><span>Total vendido</span></div>`;
+    const regs = registros.filter((r) => r && r.nombre).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    $("#numRegistros").textContent = regs.length;
+    $("#tbodyRegistros").innerHTML = regs.length ? regs.map((r) => `
+      <tr><td>${esc(r.nombre)}</td><td>${esc(r.tipo)}</td><td>${esc(r.empresa)}</td><td>${esc(new Date(r.fecha).toLocaleDateString("es-DO", { day: "numeric", month: "short", year: "numeric" }))}</td></tr>`).join("")
+      : `<tr><td colspan="4" class="fecha-vacia">Todavía no hay registros.</td></tr>`;
+    $("#historialSub").textContent = servidor.activo
+      ? "Todas las compras de todas las agencias y tour operadores."
+      : "Compras guardadas en este dispositivo (falta conectar el servidor en js/config.js).";
+    $("#historialAcciones").hidden = todas.length === 0;
+    $("#listaHistorial").innerHTML = lista.length ? lista.map(tarjetaCompra).join("") : `
+        <div class="vacio-historial">
+          <p class="script">${todas.length ? "Sin resultados" : "Aún no hay compras"}</p>
+          <p>${todas.length ? "Ninguna compra coincide con el filtro." : "Cuando las agencias compren excursiones aparecerán aquí."}</p>
+        </div>`;
+  }
+
+  function llenarFiltroAdmin() {
+    const sel = $("#filtroExcursion");
+    YIRA_DESTINOS.forEach((d) => sel.add(new Option(d.nombre, d.id)));
+    sel.addEventListener("change", pintarPanelAdmin);
+    $("#filtroTexto").addEventListener("input", pintarPanelAdmin);
+    $("#btnActualizar").addEventListener("click", async (e) => {
+      const b = e.currentTarget;
+      b.disabled = true; b.textContent = "Actualizando…";
+      await sincronizar(true);
+      pintarHistorial();
+      b.disabled = false; b.textContent = "Actualizar";
+      avisar(estadoConexion === "sin-conexion" ? "No se pudo conectar con el servidor" : "Historial actualizado");
+    });
+    $("#btnDescargar").addEventListener("click", descargarCSV);
+  }
+
+  function descargarCSV() {
+    const filas = [["Código", "Fecha de compra", "Comprador", "Tipo", "Agencia / tour operador", "Excursión", "Personas por grupo", "Cantidad de excursiones", "Fechas", "Precio por persona (US$)", "Total (US$)"]];
+    comprasFiltradas().forEach((c) => filas.push([
+      c.codigo, new Date(c.creada).toLocaleString("es-DO"), c.usuario.nombre, c.usuario.tipo, c.usuario.empresa,
+      c.nombreExcursion, c.personas, c.cantidad, c.fechas.map(fechaCorta).join(" | "), c.precio, c.total
+    ]));
+    const csv = "\ufeff" + filas.map((f) => f.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `historial-yira-culture-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
   $("#btnImprimir").addEventListener("click", () => window.print());
@@ -560,13 +825,15 @@
   function pintarCreditos() {
     if (typeof YIRA_CREDITOS === "undefined") return;
     $("#listaCreditos").innerHTML = YIRA_CREDITOS.map((c) =>
-      `<li>${esc(c.foto)}: ${esc(c.autor)}, <a href="${esc(c.enlace)}" target="_blank" rel="noopener">${esc(c.licencia)}</a></li>`).join("") +
-      `<li>Fotos de Wikimedia Commons. Algunas imágenes ilustran la zona cercana al lugar.</li>`;
+      `<li>${esc(c.foto)}: <a href="${esc(c.enlace)}" target="_blank" rel="noopener">${esc(c.fuente)}</a></li>`).join("") +
+      `<li>Página hecha como trabajo educativo, sin fines comerciales. Las fotos pertenecen a sus autores.</li>`;
   }
 
   /* ---------- Inicio ---------- */
   llenarSelects();
+  llenarFiltroAdmin();
   pintarDestinos();
   pintarCreditos();
   navActiva();
+  pintarEstado();
 })();

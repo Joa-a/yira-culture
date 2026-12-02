@@ -282,13 +282,6 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 clamp(14px, 4vw, 36px) 40px
 .lugar-texto { padding: 12px 14px 16px; }
 .lugar-texto h4 { font-size: 1.08rem; margin-bottom: 4px; }
 .lugar-texto p { font-size: .93rem; color: var(--tinta-suave); }
-.itinerario { list-style: none; margin: 0; padding: 0 0 0 4px; }
-.itinerario li { position: relative; display: grid; grid-template-columns: 96px 1fr; gap: 14px; padding: 0 0 18px; }
-.itinerario li::before { content: ""; position: absolute; left: 105px; top: 10px; bottom: -6px; width: 1px; background: var(--linea); }
-.itinerario li:last-child::before { display: none; }
-.itinerario li::after { content: ""; position: absolute; left: 100px; top: 6px; width: 11px; height: 11px; border-radius: 50%; background: var(--papel); border: 2px solid var(--rosa); }
-.itinerario time { font-family: var(--serif-titulo); font-weight: 600; color: var(--rosa); font-size: .92rem; text-align: right; padding-right: 8px; }
-.itinerario span { padding-left: 14px; }
 .nota { margin-top: 6px; font-size: .85rem; color: var(--tinta-suave); font-style: italic; }
 .detalle-cta { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; padding: 18px; border: 1px dashed var(--rosa-claro); border-radius: var(--radio); background: var(--tarjeta); }
 .detalle-cta p { font-family: var(--serif-titulo); font-size: 1.15rem; }
@@ -399,6 +392,32 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 clamp(14px, 4vw, 36px) 40px
 .vacio-historial .script { font-size: 1.8rem; margin-bottom: 6px; }
 .historial-acciones { text-align: center; margin-top: 22px; }
 
+
+/* ---------- Acceso de administrador ---------- */
+.cambio-acceso { text-align: center; margin-top: 14px; }
+.estado-servidor { margin-top: 10px !important; font-size: .82rem !important; }
+.estado-servidor.en-linea { color: var(--verde) !important; }
+.estado-servidor.sin-conexion { color: var(--rojo) !important; }
+
+/* ---------- Panel de la administradora ---------- */
+.panel-admin { max-width: 980px; margin: 0 auto 22px; display: grid; gap: 16px; }
+.admin-cifras { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 760px) { .admin-cifras { grid-template-columns: repeat(5, 1fr); } }
+.cifra { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: var(--radio); padding: 14px 12px; text-align: center; box-shadow: var(--sombra); }
+.cifra b { display: block; font-family: var(--serif-titulo); font-size: 1.6rem; color: var(--rosa); line-height: 1.1; }
+.cifra span { font-size: .78rem; color: var(--tinta-suave); line-height: 1.3; display: block; margin-top: 4px; }
+.cifra-total { grid-column: 1 / -1; }
+@media (min-width: 760px) { .cifra-total { grid-column: auto; } }
+.admin-filtros { max-width: none; margin: 0; display: grid; gap: 4px 18px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .admin-filtros { grid-template-columns: 1fr 1.4fr; } }
+.admin-filtros .campo { margin-bottom: 8px; }
+.admin-filtros input[type="text"] { width: 100%; padding: .75rem .9rem; background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); font-size: 1rem; }
+.admin-botones { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.admin-botones .btn { font-size: .85rem; padding: .6rem 1.2rem; }
+.admin-registros { max-width: none; margin: 0; }
+.admin-registros summary { cursor: pointer; font-family: var(--serif-titulo); font-weight: 600; color: var(--rosa); }
+.admin-registros table { margin-top: 10px; }
+
 /* ---------- Pie ---------- */
 .pie {
   margin-top: 40px; padding: 34px clamp(16px, 4vw, 40px) 40px;
@@ -435,7 +454,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 clamp(14px, 4vw, 36px) 40px
 /* ---------- Impresión del historial ---------- */
 @media print {
   body { background: #fff; }
-  .cabecera, .bienvenida, #destinos, #venta, .pie, .historial-acciones, .toast, .portada { display: none !important; }
+  .cabecera, .bienvenida, #destinos, #venta, .pie, .historial-acciones, .toast, .portada, .admin-filtros, .admin-registros, .estado-servidor { display: none !important; }
   #app { display: block !important; }
   .compra { box-shadow: none; break-inside: avoid; }
 }
