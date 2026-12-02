@@ -189,7 +189,7 @@
     m.hidden = false;
     document.body.classList.add("bloqueado");
     m.scrollTop = 0;
-    const enfocable = m.querySelector("input, select, button:not(.cerrar), [data-cerrar]");
+    const enfocable = m.querySelector("input, select, button:not(.cerrar)") || m.querySelector("[data-cerrar]");
     if (enfocable) setTimeout(() => enfocable.focus({ preventScroll: true }), 30);
   }
   function cerrarModal(id) {
@@ -496,7 +496,8 @@
       </dl>`;
     const btn = $("#btnComprar");
     btn.disabled = listas !== pedido.cantidad;
-    btn.textContent = btn.disabled ? `Comprar (faltan ${pedido.cantidad - listas} fechas)` : `Comprar · ${usd(total)}`;
+    const faltan = pedido.cantidad - listas;
+    btn.textContent = btn.disabled ? `Comprar (${faltan === 1 ? "falta 1 fecha" : `faltan ${faltan} fechas`})` : `Comprar · ${usd(total)}`;
   }
 
   /* ---------- Calendario ---------- */
