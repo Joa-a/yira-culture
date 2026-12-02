@@ -6,6 +6,7 @@
    - Fechas compradas en rojo e historial de compras
    - Historial compartido en una base de datos en línea (js/config.js)
    - Cuenta de administradora (Mariangeles) con el historial de todas las agencias
+   - Recibo de cada compra en PDF para descargar
    ========================================================= */
 (function () {
   "use strict";
@@ -616,8 +617,10 @@
 
   function filaBoleto(a, b) { return `<div class="boleto-fila"><span>${esc(a)}</span><span>${esc(b)}</span></div>`; }
 
+  let ultimaCompra = null;
   $("#confContenido").addEventListener("click", (e) => {
     if (e.target.id === "btnConfirmar") confirmarCompra(e.target);
+    if (e.target.id === "btnReciboConf" && ultimaCompra) descargarRecibo(ultimaCompra, e.target);
     if (e.target.id === "btnVerHistorial") {
       cerrarModal("modalConfirmacion");
       document.getElementById("historial").scrollIntoView({ behavior: "smooth" });
@@ -667,6 +670,7 @@
     }
     compras = unir(compras, [compra]);
     guardado.escribir(K_COMPRAS, compras);
+    ultimaCompra = compra;
 
     $("#confContenido").innerHTML = `
       <button class="cerrar" type="button" data-cerrar aria-label="Cerrar">×</button>
@@ -682,7 +686,8 @@
       </div>
       <p class="nota" style="margin-bottom:16px">${enLinea && servidor.activo ? "Compra guardada en el historial. Estas fechas ahora aparecen en rojo para todas las agencias." : servidor.activo ? "Sin conexión: la compra quedó guardada en este dispositivo y se enviará al historial cuando vuelva la conexión." : "Estas fechas ahora aparecen en rojo como compradas."}</p>
       <div class="acciones-modal">
-        <button type="button" class="btn" id="btnVerHistorial">Ver historial</button>
+        <button type="button" class="btn" id="btnReciboConf">Descargar recibo</button>
+        <button type="button" class="btn btn-secundario" id="btnVerHistorial">Ver historial</button>
       </div>`;
 
     $("#formVenta").reset();
@@ -706,7 +711,10 @@
             <div><b>Excursiones</b>${esc(c.cantidad)} × ${usd(c.precio)} por persona</div>
           </div>
           <div class="fechas-chips">${(c.fechas || []).map((f) => `<span class="fecha-chip" title="${esc(fechaLarga(f))}">${esc(fechaCorta(f))}</span>`).join("")}</div>
-          <p class="compra-total">Total ${usd(c.total)}</p>
+          <div class="compra-pie">
+            <button type="button" class="btn-fecha btn-recibo" data-recibo="${esc(c.codigo)}">Descargar recibo</button>
+            <p class="compra-total">Total ${usd(c.total)}</p>
+          </div>
         </article>`;
   }
 
@@ -809,6 +817,157 @@
   }
 
   $("#btnImprimir").addEventListener("click", () => window.print());
+
+  $("#listaHistorial").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-recibo]");
+    if (!b) return;
+    const c = compras.find((x) => x && x.codigo === b.dataset.recibo);
+    if (c) descargarRecibo(c, b);
+  });
+
+  /* ---------- Recibo en PDF ---------- */
+  let jspdfCargando = null;
+  function cargarJsPDF() {
+    if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+    if (!jspdfCargando) {
+      jspdfCargando = new Promise((ok, mal) => {
+        const s = document.createElement("script");
+        s.src = "js/vendor/jspdf.umd.min.js";
+        s.onload = () => (window.jspdf && window.jspdf.jsPDF ? ok(window.jspdf.jsPDF) : mal(new Error("jsPDF")));
+        s.onerror = () => { jspdfCargando = null; mal(new Error("jsPDF")); };
+        document.head.appendChild(s);
+      });
+    }
+    return jspdfCargando;
+  }
+
+  let logoRecibo = null;
+  async function cargarLogoRecibo() {
+    if (logoRecibo) return logoRecibo;
+    try {
+      const blob = await fetch("img/logo.jpg").then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+      logoRecibo = await new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = mal; fr.readAsDataURL(blob); });
+    } catch (e) { logoRecibo = null; }
+    return logoRecibo;
+  }
+
+  async function descargarRecibo(compra, boton) {
+    const texto = boton ? boton.textContent : "";
+    if (boton) { boton.disabled = true; boton.textContent = "Creando recibo…"; }
+    try {
+      const JsPDF = await cargarJsPDF();
+      const logo = await cargarLogoRecibo();
+      const doc = new JsPDF({ unit: "pt", format: "letter" });
+      dibujarRecibo(doc, compra, logo);
+      doc.save(`Recibo-Yira-Culture-${compra.codigo}.pdf`);
+      avisar("Recibo descargado");
+    } catch (e) {
+      avisar("No se pudo crear el recibo. Revisa la conexión e inténtalo de nuevo.");
+    } finally {
+      if (boton) { boton.disabled = false; boton.textContent = texto; }
+    }
+  }
+
+  function dibujarRecibo(doc, c, logo) {
+    const W = 612, H = 792;
+    const PAPEL = [242, 232, 222], TARJETA = [248, 242, 234], TINTA = [74, 51, 48], ROSA = [126, 79, 76];
+    const ORO = [169, 134, 83], LINEA = [212, 191, 169], SUAVE = [110, 84, 80];
+    const relleno = (c) => doc.setFillColor(c[0], c[1], c[2]);
+    const trazo = (c) => doc.setDrawColor(c[0], c[1], c[2]);
+    const tinta = (c) => doc.setTextColor(c[0], c[1], c[2]);
+    const mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+    const creada = new Date(c.creada);
+
+    // Fondo y marco vintage
+    relleno(PAPEL); doc.rect(0, 0, W, H, "F");
+    trazo(LINEA); doc.setLineWidth(1.2); doc.rect(22, 22, W - 44, H - 44, "S");
+    doc.setLineWidth(0.6); doc.rect(30, 30, W - 60, H - 60, "S");
+    trazo(ROSA); doc.setLineWidth(2.2);
+    [[22, 22, 1, 1], [W - 22, 22, -1, 1], [22, H - 22, 1, -1], [W - 22, H - 22, -1, -1]].forEach(([x, y, sx, sy]) => {
+      doc.line(x, y, x + sx * 34, y); doc.line(x, y, x, y + sy * 34);
+    });
+
+    // Encabezado
+    let y = 46;
+    if (logo) { const lw = 118, lh = lw * 409 / 425; doc.addImage(logo, "JPEG", (W - lw) / 2, y, lw, lh); y += lh + 26; }
+    else { doc.setFont("times", "italic"); doc.setFontSize(30); tinta(ROSA); doc.text("Yira Culture", W / 2, y + 36, { align: "center" }); y += 70; }
+    doc.setFont("times", "bold"); doc.setFontSize(21); tinta(ROSA);
+    doc.text("RECIBO DE COMPRA", W / 2, y, { align: "center" });
+    y += 20;
+    doc.setFont("times", "normal"); doc.setFontSize(11); tinta(SUAVE);
+    const cuando = `${creada.toLocaleDateString("es-DO", { day: "numeric", month: "long", year: "numeric" })}, ${creada.toLocaleTimeString("es-DO", { hour: "numeric", minute: "2-digit" })}`;
+    doc.text(`Código ${c.codigo}   ·   ${cuando}`, W / 2, y, { align: "center" });
+    y += 20;
+
+    // Tarjetas con filas
+    const X = 64, AN = W - 128;
+    function tarjeta(titulo, alto) {
+      relleno(TARJETA); trazo(LINEA); doc.setLineWidth(0.8);
+      doc.roundedRect(X, y, AN, alto, 4, 4, "FD");
+      doc.setFont("times", "bold"); doc.setFontSize(9.5); tinta(ORO);
+      doc.text(titulo, X + 16, y + 20);
+      y += 40;
+    }
+    function fila(etiqueta, valor, ultima) {
+      doc.setFont("times", "normal"); doc.setFontSize(12); tinta(SUAVE);
+      doc.text(etiqueta, X + 16, y);
+      doc.setFont("times", "bold"); tinta(TINTA);
+      let tam = 12; const max = AN - 32 - doc.getTextWidth(etiqueta) - 20;
+      doc.setFontSize(tam);
+      while (doc.getTextWidth(String(valor)) > max && tam > 8) { tam -= 0.5; doc.setFontSize(tam); }
+      doc.text(String(valor), X + AN - 16, y, { align: "right" });
+      if (!ultima) {
+        trazo(LINEA); doc.setLineWidth(0.5); doc.setLineDashPattern([2, 2], 0);
+        doc.line(X + 16, y + 7, X + AN - 16, y + 7); doc.setLineDashPattern([], 0);
+      }
+      y += 23;
+    }
+
+    tarjeta("DATOS DEL CLIENTE", 80);
+    fila("Comprador", c.usuario.nombre);
+    fila(c.usuario.tipo, c.usuario.empresa, true);
+    y += 10;
+
+    tarjeta("DETALLE DE LA COMPRA", 126);
+    fila("Excursión", c.nombreExcursion);
+    fila("Precio por persona", usd(c.precio));
+    fila("Personas por grupo", `${c.personas} personas`);
+    fila("Cantidad de excursiones", `${c.cantidad} excursiones`, true);
+    y += 10;
+
+    const filasFechas = Math.ceil(c.fechas.length / 2);
+    tarjeta("FECHAS DE LAS EXCURSIONES", 50 + filasFechas * 19);
+    doc.setFont("times", "normal"); doc.setFontSize(11.5); tinta(TINTA);
+    c.fechas.forEach((f, i) => {
+      const colX = i < filasFechas ? X + 16 : X + AN / 2 + 8;
+      const filaY = y + (i % filasFechas) * 19;
+      doc.setFont("times", "bold"); tinta(ROSA); doc.text(`${i + 1}.`, colX, filaY);
+      doc.setFont("times", "normal"); tinta(TINTA); doc.text(mayus(fechaLarga(f)), colX + 18, filaY);
+    });
+    y += filasFechas * 19 + 18;
+
+    // Total
+    relleno(TARJETA); trazo(ROSA); doc.setLineWidth(1.2); doc.setLineDashPattern([5, 3], 0);
+    doc.rect(X, y, AN, 62, "FD"); doc.setLineDashPattern([], 0);
+    doc.setFont("times", "bold"); doc.setFontSize(10); tinta(ORO);
+    doc.text("TOTAL", X + 18, y + 26);
+    doc.setFont("times", "italic"); doc.setFontSize(10.5); tinta(SUAVE);
+    doc.text(`${usd(c.precio)} × ${c.personas} personas × ${c.cantidad} excursiones`, X + 18, y + 44);
+    doc.setFont("times", "bold"); doc.setFontSize(26); tinta(ROSA);
+    doc.text(usd(c.total), X + AN - 18, y + 40, { align: "right" });
+    y += 62;
+
+    // Pie
+    const pieY = H - 78;
+    doc.setFont("times", "italic"); doc.setFontSize(14); tinta(ROSA);
+    doc.text("¡Gracias por elegir Yira Culture!", W / 2, pieY, { align: "center" });
+    doc.setFont("times", "normal"); doc.setFontSize(10); tinta(SUAVE);
+    doc.text("Descubre la historia, vive la cultura", W / 2, pieY + 16, { align: "center" });
+    doc.setFontSize(8.5);
+    doc.text("Recibo generado por la página web de Yira Culture · Trabajo educativo, sin fines comerciales", W / 2, pieY + 34, { align: "center" });
+
+    doc.setProperties({ title: `Recibo ${c.codigo} · Yira Culture`, subject: "Recibo de compra", creator: "Yira Culture" });
+  }
 
   /* ---------- Navegación activa ---------- */
   function navActiva() {

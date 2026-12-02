@@ -388,6 +388,9 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 clamp(14px, 4vw, 36px) 40px
 .compra-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 14px; font-size: .93rem; }
 .compra-datos b { display: block; font-family: var(--serif-titulo); font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--tinta-suave); font-weight: 600; }
 .compra-total { margin-top: 10px; text-align: right; font-family: var(--serif-titulo); font-size: 1.15rem; color: var(--rosa); font-weight: 700; }
+.compra-pie { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; }
+.compra-pie .compra-total { margin: 0 0 0 auto; }
+.btn-recibo:disabled { opacity: .6; cursor: wait; }
 .vacio-historial { text-align: center; padding: 34px 20px; border: 1px dashed var(--linea); border-radius: var(--radio); color: var(--tinta-suave); max-width: 560px; margin: 0 auto; }
 .vacio-historial .script { font-size: 1.8rem; margin-bottom: 6px; }
 .historial-acciones { text-align: center; margin-top: 22px; }
@@ -454,7 +457,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 clamp(14px, 4vw, 36px) 40px
 /* ---------- Impresión del historial ---------- */
 @media print {
   body { background: #fff; }
-  .cabecera, .bienvenida, #destinos, #venta, .pie, .historial-acciones, .toast, .portada, .admin-filtros, .admin-registros, .estado-servidor { display: none !important; }
+  .cabecera, .bienvenida, #destinos, #venta, .pie, .historial-acciones, .toast, .portada, .admin-filtros, .admin-registros, .estado-servidor, .btn-recibo { display: none !important; }
   #app { display: block !important; }
   .compra { box-shadow: none; break-inside: avoid; }
 }
