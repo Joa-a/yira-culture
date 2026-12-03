@@ -1,1 +1,16 @@
-[]
+[
+  {
+    "id": "R-mx6n3uiquk1n",
+    "nombre": "Mariangeles",
+    "tipo": "Agencia de viajes",
+    "empresa": "Yira.excursiones",
+    "fecha": "2026-12-02T21:30:34.946Z"
+  },
+  {
+    "id": "R-mx7ja05scig7",
+    "nombre": "Yo",
+    "tipo": "Agencia de viajes",
+    "empresa": "Ok",
+    "fecha": "2026-12-03T12:31:09.904Z"
+  }
+]
